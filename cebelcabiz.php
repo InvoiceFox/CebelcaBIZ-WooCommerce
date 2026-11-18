@@ -1004,6 +1004,8 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					// , // uncomment these 3 lines if invoices are always already paid when created and you want payment method to display on PDF instead of date_to_pay
 					// 'payment_act'     => "1",
 					// 'payment'         => "paid"
+					// , // uncomment these 2 lines if you want specific profile selected
+					// 'id_profile'      => "1"
 				), $body2 );
 
 				if ( $r2->isOk() ) {
