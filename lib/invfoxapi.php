@@ -274,12 +274,12 @@ class InvfoxAPI {
 
       if ($response === false) {
         $error = curl_error($ch);
-        curl_close($ch);
+        if (PHP_VERSION_ID < 80000) { curl_close($ch); } // no-op since PHP 8.0, deprecated in 8.5
         woocomm_invfox__trace("Error downloading PDF: $error", "ERROR");
         return false;
       }
 
-      curl_close($ch);
+      if (PHP_VERSION_ID < 80000) { curl_close($ch); } // no-op since PHP 8.0, deprecated in 8.5
 
       $responseLength = strlen($response);
       woocomm_invfox__trace("PDF response meta (cURL): HTTP {$httpCode}, Content-Type '{$contentType}', Bytes {$responseLength}", "PDF RESPONSE");
@@ -352,8 +352,16 @@ class InvfoxAPI {
 
       $httpCode = 0;
       $contentType = '';
-      if (isset($http_response_header) && is_array($http_response_header)) {
-        foreach ($http_response_header as $headerLine) {
+      // PHP 8.5+ deprecates the magic $http_response_header local; use the new accessor when it exists.
+      // (get_defined_vars() avoids naming the variable, which would raise a compile-time deprecation.)
+      if (function_exists('http_get_last_response_headers')) {
+        $responseHeadersList = http_get_last_response_headers();
+      } else {
+        $definedVars = get_defined_vars();
+        $responseHeadersList = isset($definedVars['http_response_header']) ? $definedVars['http_response_header'] : null;
+      }
+      if (is_array($responseHeadersList)) {
+        foreach ($responseHeadersList as $headerLine) {
           if (preg_match('/^HTTP\/\S+\s+(\d{3})/i', $headerLine, $matches)) {
             $httpCode = (int) $matches[1];
           } elseif (stripos($headerLine, 'Content-Type:') === 0) {

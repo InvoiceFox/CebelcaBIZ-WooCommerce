@@ -159,7 +159,7 @@ class StrpcAPI {
       
       if ($result === false) {
         $lastError = curl_error($ch);
-        curl_close($ch);
+        if (PHP_VERSION_ID < 80000) { curl_close($ch); } // no-op since PHP 8.0, deprecated in 8.5
         $retries++;
         
         if ($this->debugMode) {
@@ -179,7 +179,7 @@ class StrpcAPI {
         throw new Exception("API call failed after {$this->maxRetries} retries: $lastError");
       }
       
-      curl_close($ch);
+      if (PHP_VERSION_ID < 80000) { curl_close($ch); } // no-op since PHP 8.0, deprecated in 8.5
       
       if ($this->debugMode) {
         // Truncate very long responses for readability

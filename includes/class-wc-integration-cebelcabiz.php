@@ -349,7 +349,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                 'on_order_on_hold' => array(
                     'title'         => __( 'Akcija ob spremembi na "Zadržano"', 'woocommerce-integration-demo' ),
                     'type'          => 'select',
-                    'class'         => array( 'wps-drop' ),
+                    'class'         => 'wps-drop',
                     'label'         => __( 'Delivery options' ),
                     'options'       => array(
                         'blank'=> __( 'Brez akcije', 'wps' ),
@@ -362,7 +362,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                 'on_order_processing' => array(
                     'title'         => __( 'Akcija ob spremembi na "V&nbsp;obdelavi"', 'woocommerce-integration-demo' ),
                     'type'          => 'select',
-                    'class'         => array( 'wps-drop' ),
+                    'class'         => 'wps-drop',
                     'label'         => __( 'Delivery options' ),
                     'options'       => array(
                         'blank'=> __( 'Brez akcije', 'wps' ),
@@ -375,7 +375,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                 'on_order_completed' => array(
                     'title'         => __( 'Akcija ob spremembi na "Zaključeno"', 'woocommerce-integration-demo' ),
                     'type'          => 'select',
-                    'class'         => array( 'wps-drop' ),
+                    'class'         => 'wps-drop',
                     'label'         => __( 'Delivery options' ),
                     'options'       => array(
                         'blank'=> __( 'Brez akcije', 'wps' ),

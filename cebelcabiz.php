@@ -15,6 +15,14 @@
 
 // Status: Stable
 
+// Declare compatibility with HPOS (custom order tables) and Cart/Checkout blocks
+add_action( 'before_woocommerce_init', function () {
+	if ( class_exists( '\\Automattic\\WooCommerce\\Utilities\\FeaturesUtil' ) ) {
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', __FILE__, true );
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', __FILE__, true );
+	}
+} );
+
 if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 
 	function woocomm_invfox__log_dir() {
@@ -63,6 +71,12 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
             
             // Log only to the plugin's protected log file (do not mirror to global PHP error_log)
             if (defined('WOOCOMM_INVFOX_LOG_FILE')) {
+                $log_dir = dirname(WOOCOMM_INVFOX_LOG_FILE);
+                if (!is_dir($log_dir)) {
+                    wp_mkdir_p($log_dir); // the dir is otherwise only created on activation while debug was already on
+                    @file_put_contents($log_dir . '/index.php', "<?php // Silence is golden.\n");
+                    @file_put_contents($log_dir . '/.htaccess', "Require all denied\n");
+                }
                 $timestamp = date('[Y-m-d H:i:s]');
                 @file_put_contents(WOOCOMM_INVFOX_LOG_FILE, $timestamp . ' ' . $message . PHP_EOL, FILE_APPEND);
             } else {
@@ -99,8 +113,21 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 		 * @var array
 		 */
 		protected $defaults = [
+			'api_key' => '',
 			'api_domain' => 'www.cebelca.biz',
 			'app_name' => 'Cebelca BIZ',
+			'add_sku_to_line' => 'no',
+			'from_warehouse_id' => 0,
+			'debug_mode' => 'no',
+			'order_actions_enabled' => 'no',
+			'on_order_on_hold' => '',
+			'on_order_processing' => '',
+			'on_order_completed' => '',
+			'fiscal_mode' => 'no',
+			'fiscal_id_location' => '',
+			'fiscal_op_tax_id' => '',
+			'fiscal_op_name' => '',
+			'invoice_language' => 'auto',
 			'use_shop_id_for_docnum' => false,
 			'fiscal_test_mode' => false,
 			'vat_levels_list' => '0, 5, 9.5, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27',
@@ -677,6 +704,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			foreach ( $order->get_items() as $item ) {
 				if ( 'line_item' == $item['type'] ) {
 					$product = $item->get_product(); // $order->get_product_from_item( $item );
+					if ( ! $product ) { continue; }
 					$items[] = array(
 						'code' => sanitize_text_field($product->get_sku()),
 						'qty'  => intval($item['qty'])
@@ -687,7 +715,13 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			$api = new InvfoxAPI( $this->conf['api_key'], $this->conf['api_domain'], false );
 			$api->setDebugHook( "woocomm_invfox__trace" );
 
-			$resp = $api->checkInvtItems( $items, $this->conf['from_warehouse_id'], $api->_toSIDate( date( 'd.m.Y' ) ) );
+			try {
+				$resp = $api->checkInvtItems( $items, $this->conf['from_warehouse_id'], $api->_toSIDate( date( 'd.m.Y' ) ) );
+			} catch ( Throwable $e ) {
+				$this->add_admin_notice( "NAPAKA: " . $e->getMessage() );
+				woocomm_invfox__trace( $e->getMessage(), "Error in process_custom_order_action_check_invt_items" );
+				return;
+			}
 			$msg  = "";
 
 			if ( $resp ) {
@@ -781,10 +815,6 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			$vatNum = $order->get_meta( 'vat_number' );
 			if (!$vatNum) { $vatNum = $order->get_meta( 'VAT Number' ); }
 			if (!$vatNum) { $vatNum = $order->get_meta( '_vat_number' ); }
-			// Fallback to WordPress post meta (legacy method)
-			if (!$vatNum) { $vatNum = get_post_meta( $order->get_id(), 'vat_number', true ); }
-			if (!$vatNum) { $vatNum = get_post_meta( $order->get_id(), 'VAT Number', true ); }
-			if (!$vatNum) { $vatNum = get_post_meta( $order->get_id(), '_vat_number', true ); }
             
             // Sanitize VAT number
             if (!empty($vatNum)) {
@@ -1219,7 +1249,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
                               set_post_thumbnail( $order->id, $attach_id );
 							*/
 							
-							add_post_meta( $order->get_id(), 'invoicefox_attached_pdf', $filename );
+							$order->add_meta_data( 'invoicefox_attached_pdf', $filename );
 							$file_size = file_exists($filename) ? filesize($filename) : 0;
 							woocomm_invfox__trace("Invoice PDF downloaded successfully: " . $filename . " (" . $file_size . " bytes)", "PDF");
 						}
@@ -1229,7 +1259,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 						update_option( 'cebelcabiz_deferred_admin_notices', $notices );
 					}
 					$order->save();
-					$docnum = $r3[0]['new_title'] ? $r3[0]['new_title'] : "OSNUTEK";
+					$docnum = ( is_array( $r3 ) && ! empty( $r3[0]['new_title'] ) ) ? $r3[0]['new_title'] : "OSNUTEK";
 					$order->add_order_note( "Račun {$docnum} je bil ustvarjen na {$this->conf['app_name']}." );
 				}
 				
@@ -1265,7 +1295,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 						update_option( 'cebelcabiz_deferred_admin_notices', $notices );
 						woocomm_invfox__trace("Failed to download or validate proforma PDF", "PDF Error");
 					} else {
-						add_post_meta( $order->get_id(), 'invoicefox_attached_pdf', $filename );
+						$order->add_meta_data( 'invoicefox_attached_pdf', $filename );
 						woocomm_invfox__trace("Proforma PDF downloaded successfully and validated: " . $filename, "PDF");
 					}
 					$order->save();
@@ -1293,7 +1323,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 
 				if ( $r2->isOk() ) {
 					$invA = $r2->getData();
-					$docnum = $invA[0]['title'] ? $invA[0]['title'] : "OSNUTEK";
+					$docnum = ! empty( $invA[0]['title'] ) ? $invA[0]['title'] : ( ! empty( $invA[0]['docnum'] ) ? $invA[0]['docnum'] : "OSNUTEK" );
 					$order->add_order_note( "Skladiščni dok. {$docnum} je bil ustvarjen na {$this->conf['app_name']}." );
 				}
 
@@ -1415,7 +1445,8 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			}
 			
 			// Store the PDF path with the resource-specific meta key
-			update_post_meta( $order->get_id(), $meta_key, $file );
+			$order->update_meta_data( $meta_key, $file );
+			$order->save_meta_data();
 			woocomm_invfox__trace("Saved new PDF path to post meta with key: " . $meta_key, "PDF");
 			$file_size = file_exists($file) ? filesize($file) : 0;
 			woocomm_invfox__trace("PDF download completed (" . $file_size . " bytes)", "PDF");
@@ -1626,7 +1657,7 @@ function parseVatLevels($string) {
     
     try {
         // Split the string into an array of strings using str_getcsv()
-        $array = str_getcsv($string);
+        $array = str_getcsv($string, ',', '"', '\\');
         
         // Convert each string to a float and filter out invalid values
         $doubles = array();
