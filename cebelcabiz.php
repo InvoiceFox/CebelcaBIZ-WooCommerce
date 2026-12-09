@@ -895,6 +895,25 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 						$discount_percentage = round( 100 - ( $line_total_net / $line_subtotal_net ) * 100, 2 );
 					}
 					
+					$unit_precision = $this->conf['round_calculated_netprice_to'];
+					$price = round($price, $unit_precision);
+					if ($quantity > 0 && $line_total_net >= 0 && $line_total_net < $line_subtotal_net && $this->conf['document_to_make'] !== 'inventory') {
+						$decimals = wc_get_price_decimals();
+						$target = round((float) $line_total_net, $decimals);
+						$represented = round($price * $quantity * (1 - $discount_percentage / 100), $decimals);
+						if ($represented !== $target) {
+							// Only fold the coupon into the unit price if that preserves the order line total.
+							$net_unit = round($discounted_price, $unit_precision);
+							if (round($net_unit * $quantity, $decimals) === $target) {
+								$price = $net_unit;
+								$discount_percentage = 0;
+							} else {
+								$order->add_order_note(sprintf('Cebelca BIZ: Document not created. Discounted line %d cannot be represented at the configured unit-price precision.', $item->get_id()));
+								return false;
+							}
+						}
+					}
+
 					// Get unit of measurement from product (if available)
 					$mu_ = $product ? $product->get_meta( 'unit_of_measurement', true ) : '';
 					$mu = $mu_ ? $mu_ : "";
@@ -918,7 +937,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 						( $variation_str ? "\n" . $variation_str : "" ), // ( $this->conf['add_post_content_in_item_descr'] == "yes" ? "\n" . $product->get_content : "" ),q
 						'qty'      => $quantity,
 						'mu'       => $mu,
-						'price'    => round($price, $this->conf['round_calculated_netprice_to']), // Use snapshot price, not catalog price
+						'price'    => $price, // Rounded snapshot unit price
 						'vat'      => $vatLevel,
 						'discount' => $discount_percentage
 					);
@@ -1047,7 +1066,6 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 						if ( $this->conf['fiscal_mode'] == "yes" &&
                              isPaymentAmongst($order->get_payment_method_title(), $this->conf['fiscalize_payment_methods'])) {                            
 							woocomm_invfox__trace("Using fiscal mode for invoice", "Document");
-							woocomm_invfox__trace("Configuration: " . print_r($this->conf, true), "Document");
 							if ( $this->conf['fiscal_id_location'] && 
                                  $this->conf['fiscal_op_tax_id'] && 
                                  $this->conf['fiscal_op_name']
@@ -1734,8 +1752,8 @@ function isPaymentAmongst($po, $options) {
                 continue;
             }
             
-            // Check for exact match or substring match
-            if ($option === $po || strpos($po, $option) !== false) {
+            // Match the whole payment title: "Card" must not match "Gift Card".
+            if ($option === $po) {
                 return true;
             }
         }

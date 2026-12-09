@@ -149,7 +149,7 @@ class StrpcAPI {
         $debugData = "URL: $url\nHeaders: " . print_r(array(
           'Content-Type: application/x-www-form-urlencoded',
           'User-Agent: PHP-strpc-client',
-          'Authorization: Basic ' . $this->apitoken . ':x'
+          'Authorization: [redacted]'
         ), true) . "\nData: $data";
         call_user_func($this->debugHook, $debugData, "API Request");
       }
@@ -284,7 +284,7 @@ class StrpcAPI {
       }
       
       if ($this->debugMode) {
-        call_user_func($this->debugHook, "API request: " . print_r($header . $data, true), "API Request (fsockopen)");
+        call_user_func($this->debugHook, "API request: {$resource}/{$method}", "API Request (fsockopen)");
       }
       
       // Set socket timeout
