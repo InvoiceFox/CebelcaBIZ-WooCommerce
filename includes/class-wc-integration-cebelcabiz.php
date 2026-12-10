@@ -31,6 +31,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
         public $debug;
         public $debug_mode;
         public $order_actions_enabled;
+        public $prevent_duplicate_invoices;
         public $on_order_on_hold;
         public $on_order_processing;
         public $on_order_completed;
@@ -75,6 +76,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
             $this->debug_mode       = $this->get_option( 'debug_mode', 'no' );
             // new options below -- TODO ... can we group them together in interface to make it more clear?
             $this->order_actions_enabled = $this->get_option( 'order_actions_enabled' );
+            $this->prevent_duplicate_invoices = $this->get_option( 'prevent_duplicate_invoices', 'no' );
             $this->on_order_on_hold = $this->get_option( 'on_order_on_hold' );
             $this->on_order_processing = $this->get_option( 'on_order_processing' );
             $this->on_order_completed = $this->get_option( 'on_order_completed' );
@@ -395,6 +397,14 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                     'type'              => 'checkbox',
                     'label'             => __( 'Omogoči Akcije pri naročilu - to je stari način uporabe, predlagano je da ne obkljukate.', 'woocommerce-integration-demo' ),
                     'default'           => '',
+                ),
+
+                'prevent_duplicate_invoices' => array(
+                    'title'             => __( 'Prepreči podvojene račune', 'woocommerce-integration-demo' ),
+                    'type'              => 'checkbox',
+                    'label'             => __( 'Prepreči podvojene račune iz enega naročila', 'woocommerce-integration-demo' ),
+                    'description'       => __( 'Ko je vklopljeno, pošlje identifikator naročila strežniku Čebelca, ki zavrne ustvarjanje, če dokument za to naročilo že obstaja.', 'woocommerce-integration-demo' ),
+                    'default'           => 'no',
                 ),
                               
 

@@ -126,6 +126,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			'from_warehouse_id' => 0,
 			'debug_mode' => 'no',
 			'order_actions_enabled' => 'no',
+			'prevent_duplicate_invoices' => 'no',
 			'on_order_on_hold' => '',
 			'on_order_processing' => '',
 			'on_order_completed' => '',
@@ -797,6 +798,8 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 
             $vatLevels = parseVatLevels($this->conf['vat_levels_list']);
             
+            $reject_duplicate = ( isset($this->conf['prevent_duplicate_invoices']) && $this->conf['prevent_duplicate_invoices'] === 'yes' ) ? 1 : 0;
+
 			$order = new WC_Order( $order_id );
 
 			if ( $order->get_total() < 0.001 ) {
@@ -1055,6 +1058,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'taxnum'          => '-',
 					'doctype'         => $this->conf['document_to_make'] == 'advance_draft' ? 1 : 0,
 					'id_document_ext' => $order->get_id(),
+					'reject_duplicate' => $reject_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_order_number() 
 					// , // uncomment these 3 lines if invoices are always already paid when created and you want payment method to display on PDF instead of date_to_pay
 					// 'payment_act'     => "1",
@@ -1063,6 +1067,9 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					// 'id_profile'      => "1"
 				), $body2 );
 
+				if ( $this->notify_duplicate( $order, $r2, 'Račun' ) ) {
+					return false;
+				}
 				if ( $r2->isOk() ) {
 					$invA = $r2->getData();
 					$docnum = $invA[0]['title'] ? $invA[0]['title'] : "OSNUTEK";
@@ -1079,12 +1086,16 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'taxnum'          => '-',
 					'doctype'         => 0,
 					'id_document_ext' => $order->get_id(),
+					'reject_duplicate' => $reject_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_order_number()
 					// , // uncomment these 3 lines if invoices are always already paid when created and you want payment method to display on PDF instead of date_to_pay
 					// 'payment_act'     => "1",
 					// 'payment'         => "paid"
 				), $body2 );
 
+				if ( $this->notify_duplicate( $order, $r2, 'Račun' ) ) {
+					return false;
+				}
 				$r3 = Array(Array( "new_title" => "OSNUTEK" ));
 				
 				if ( $r2->isOk() ) {
@@ -1279,10 +1290,14 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'id_partner' => $clientId,
 					'taxnum'     => '-',
 					'id_document_ext' => $order->get_id(),
+					'reject_duplicate' => $reject_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_order_number()
 
 				), $body2 );
 
+				if ( $this->notify_duplicate( $order, $r2, 'Predračun' ) ) {
+					return false;
+				}
 				if ( $r2->isOk() ) {
 
 					woocomm_invfox__trace("Uploading invoice PDF", "Document");
@@ -1324,9 +1339,14 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'id_contact_from' => $this->conf['from_warehouse_id'],
 					'taxnum'          => '-',
 					'doctype'         => 1,
+					'id_document_ext' => $order->get_id(),
+					'reject_duplicate' => $reject_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_id()
 				), $body2 );
 
+				if ( $this->notify_duplicate( $order, $r2, 'Skladiščni dokument' ) ) {
+					return false;
+				}
 				if ( $r2->isOk() ) {
 					$invA = $r2->getData();
 					$docnum = ! empty( $invA[0]['title'] ) ? $invA[0]['title'] : ( ! empty( $invA[0]['docnum'] ) ? $invA[0]['docnum'] : "OSNUTEK" );
@@ -1350,6 +1370,29 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			$notices = get_option('cebelcabiz_deferred_admin_notices', array());
 			$notices[] = $notice;
 			update_option('cebelcabiz_deferred_admin_notices', $notices);
+		}
+
+		/**
+		 * If the API rejected the create call as a duplicate, surface a clear message
+		 * and return true so the caller can stop. Otherwise return false.
+		 *
+		 * @param WC_Order $order Order object
+		 * @param mixed $res API response object
+		 * @param string $label Slovenian document label (e.g. 'Račun')
+		 * @return bool True when a duplicate was detected and reported
+		 */
+		private function notify_duplicate( $order, $res, $label ) {
+			if ( ! is_object( $res ) || ! method_exists( $res, 'getErr' ) ) {
+				return false;
+			}
+			$err = $res->getErr();
+			$msg = is_array( $err ) ? print_r( $err, true ) : (string) $err;
+			if ( strpos( $msg, 'DUPLICATE:' ) === false ) {
+				return false;
+			}
+			$this->add_admin_notice( "{$label} za naročilo #{$order->get_id()} že obstaja. Ni bil ustvarjen nov dokument." );
+			$order->add_order_note( "Cebelca BIZ: {$label} za to naročilo že obstaja." );
+			return true;
 		}
 
 		/**
