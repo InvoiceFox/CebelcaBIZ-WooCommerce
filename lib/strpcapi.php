@@ -68,8 +68,12 @@ class StrpcAPI {
    */
   public static function trace($x, $context = "StrpcAPI") { 
     if (defined('WOOCOMM_INVFOX_DEBUG') && WOOCOMM_INVFOX_DEBUG) {
-      $formatted_x = is_string($x) ? $x : print_r($x, true);
-      error_log("[{$context}] {$formatted_x}"); 
+      if (function_exists('woocomm_invfox__trace')) {
+        woocomm_invfox__trace($x, $context);
+      } else {
+        $formatted_x = is_string($x) ? $x : print_r($x, true);
+        error_log("[{$context}] {$formatted_x}");
+      }
     }
   }
 

@@ -809,7 +809,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			woocomm_invfox__trace("Payment method title: " . $order->get_payment_method_title(), "Document");
 
 			$api = new InvfoxAPI( $this->conf['api_key'], $this->conf['api_domain'], true );
-            //			$api->setDebugHook( "woocomm_invfox__trace" );
+			$api->setDebugHook( "woocomm_invfox__trace" );
 
 			// Try WooCommerce order meta first (modern method, compatible with HPOS)
 			$vatNum = $order->get_meta( 'vat_number' );

@@ -413,6 +413,19 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                     'desc_tip'          => true,
                     'default'           => '',
                 ),
+
+                // TODO: 'fiscal_test_mode' field intentionally left out until the
+                // Cebelca test-mode semantics are confirmed. The option is still read
+                // by cebelcabiz.php if set manually.
+                /*
+                'fiscal_test_mode' => array(
+                    'title'             => __( 'Testni način davčnega potrjevanja', 'woocommerce-integration-demo' ),
+                    'type'              => 'checkbox',
+                    'label'             => __( 'Aktiviraj testni način (test_mode=1)', 'woocommerce-integration-demo' ),
+                    'description'       => __( 'Uporabi za testiranje davčnega potrjevanja, ne za produkcijo.', 'woocommerce-integration-demo' ),
+                    'default'           => '',
+                ),
+                */
           
                 'fiscalize_payment_methods' => array(
                     'title'             => __( 'Načini plačila kjer dav. potrdi', 'woocommerce-integration-demo' ),
