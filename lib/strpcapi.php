@@ -194,6 +194,11 @@ class StrpcAPI {
         call_user_func($this->debugHook, "API response (HTTP $httpCode): " . print_r($resultForLog, true), "API Response");
       }
       
+      // Local override: a DUPLICATE validation response (HTTP 403) is a normal API answer, not a transport error
+      if ($httpCode == 403 && is_string($result) && strpos($result, 'DUPLICATE:') !== false) {
+        $dupData = json_decode($result, true);
+        if (is_array($dupData)) { return new StrpcRes($dupData); }
+      }
       // Check for HTTP errors
       if ($httpCode >= 400) {
         if ($retries < $this->maxRetries) {
@@ -346,6 +351,10 @@ class StrpcAPI {
       if (preg_match('/^HTTP\/[\d.]+\s+(\d+)/', $result, $matches)) {
         $statusCode = (int)$matches[1];
         
+        if ($statusCode == 403 && strpos($body, 'DUPLICATE:') !== false) {
+          $dupData = json_decode($body, true);
+          if (is_array($dupData)) { return new StrpcRes($dupData); }
+        }
         if ($statusCode >= 400) {
           if ($retries < $this->maxRetries) {
             $retries++;

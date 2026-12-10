@@ -1058,7 +1058,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'taxnum'          => '-',
 					'doctype'         => $this->conf['document_to_make'] == 'advance_draft' ? 1 : 0,
 					'id_document_ext' => $order->get_id(),
-					'prevent_duplicate' => $prevent_duplicate,
+					'prevent_duplicates' => $prevent_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_order_number() 
 					// , // uncomment these 3 lines if invoices are always already paid when created and you want payment method to display on PDF instead of date_to_pay
 					// 'payment_act'     => "1",
@@ -1086,7 +1086,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'taxnum'          => '-',
 					'doctype'         => 0,
 					'id_document_ext' => $order->get_id(),
-					'prevent_duplicate' => $prevent_duplicate,
+					'prevent_duplicates' => $prevent_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_order_number()
 					// , // uncomment these 3 lines if invoices are always already paid when created and you want payment method to display on PDF instead of date_to_pay
 					// 'payment_act'     => "1",
@@ -1290,7 +1290,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'id_partner' => $clientId,
 					'taxnum'     => '-',
 					'id_document_ext' => $order->get_id(),
-					'prevent_duplicate' => $prevent_duplicate,
+					'prevent_duplicates' => $prevent_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_order_number()
 
 				), $body2 );
@@ -1340,7 +1340,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'taxnum'          => '-',
 					'doctype'         => 1,
 					'id_document_ext' => $order->get_id(),
-					'prevent_duplicate' => $prevent_duplicate,
+					'prevent_duplicates' => $prevent_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_id()
 				), $body2 );
 
