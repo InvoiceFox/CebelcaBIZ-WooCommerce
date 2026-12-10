@@ -31,7 +31,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
         public $debug;
         public $debug_mode;
         public $order_actions_enabled;
-        public $prevent_duplicate_invoices;
+        public $prevent_duplicate;
         public $on_order_on_hold;
         public $on_order_processing;
         public $on_order_completed;
@@ -76,7 +76,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
             $this->debug_mode       = $this->get_option( 'debug_mode', 'no' );
             // new options below -- TODO ... can we group them together in interface to make it more clear?
             $this->order_actions_enabled = $this->get_option( 'order_actions_enabled' );
-            $this->prevent_duplicate_invoices = $this->get_option( 'prevent_duplicate_invoices', 'no' );
+            $this->prevent_duplicate = $this->get_option( 'prevent_duplicate', 'no' );
             $this->on_order_on_hold = $this->get_option( 'on_order_on_hold' );
             $this->on_order_processing = $this->get_option( 'on_order_processing' );
             $this->on_order_completed = $this->get_option( 'on_order_completed' );
@@ -399,7 +399,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                     'default'           => '',
                 ),
 
-                'prevent_duplicate_invoices' => array(
+                'prevent_duplicate' => array(
                     'title'             => __( 'Prepreči podvojene račune', 'woocommerce-integration-demo' ),
                     'type'              => 'checkbox',
                     'label'             => __( 'Prepreči podvojene račune iz enega naročila', 'woocommerce-integration-demo' ),
