@@ -4,6 +4,12 @@
  * Plugin URI:
  * Description: Connects WooCommerce to Cebelca.biz for invoicing and optionally inventory
  * Version: 0.9.11
+ * Requires at least: 5.4
+ * Tested up to: 7.2
+ * Requires PHP: 7.2
+ * Requires Plugins: woocommerce
+ * WC requires at least: 3.9
+ * WC tested up to: 11.3.1
  * Author: JankoM
  * Author URI: https://github.com/refaktor/
  * Developer: Janko M.

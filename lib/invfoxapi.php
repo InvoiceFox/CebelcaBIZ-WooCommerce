@@ -332,7 +332,7 @@ class InvfoxAPI {
       woocomm_invfox__trace("PDF saved successfully to {$file} ({$savedSize} bytes)", "PDF RESPONSE");
       return $file;
     } else {
-      // Fallback to file_get_contents
+      // Fallback to the HTTP stream wrapper (fopen + stream_get_contents)
       $opts = array(
         'http' => array(
           'method' => "GET",
@@ -348,20 +348,24 @@ class InvfoxAPI {
 
       woocomm_invfox__trace("Downloading PDF from: $url", "DOWNLOADING PDF");
 
-      $data = @file_get_contents($url, false, $context);
+      $fp = @fopen($url, 'r', false, $context);
+      if ($fp === false) {
+        $lastError = error_get_last();
+        $errorMessage = isset($lastError['message']) ? $lastError['message'] : 'Unknown error';
+        woocomm_invfox__trace("Error downloading PDF (stream): {$errorMessage}", "ERROR");
+        return false;
+      }
+
+      $data = stream_get_contents($fp);
+      $meta = stream_get_meta_data($fp);
+      fclose($fp);
 
       $httpCode = 0;
       $contentType = '';
-      // PHP 8.5+ deprecates the magic $http_response_header local; use the new accessor when it exists.
-      // (get_defined_vars() avoids naming the variable, which would raise a compile-time deprecation.)
-      if (function_exists('http_get_last_response_headers')) {
-        $responseHeadersList = http_get_last_response_headers();
-      } else {
-        $definedVars = get_defined_vars();
-        $responseHeadersList = isset($definedVars['http_response_header']) ? $definedVars['http_response_header'] : null;
-      }
-      if (is_array($responseHeadersList)) {
-        foreach ($responseHeadersList as $headerLine) {
+      // Read response headers from stream metadata; reliable on PHP 7.2 through 8.6
+      // without the magic $http_response_header variable (deprecated in PHP 8.5).
+      if (isset($meta['wrapper_data']) && is_array($meta['wrapper_data'])) {
+        foreach ($meta['wrapper_data'] as $headerLine) {
           if (preg_match('/^HTTP\/\S+\s+(\d{3})/i', $headerLine, $matches)) {
             $httpCode = (int) $matches[1];
           } elseif (stripos($headerLine, 'Content-Type:') === 0) {
