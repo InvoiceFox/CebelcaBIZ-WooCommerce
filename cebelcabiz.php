@@ -3,7 +3,7 @@
  * Plugin Name: Cebelca BIZ
  * Plugin URI:
  * Description: Connects WooCommerce to Cebelca.biz for invoicing and optionally inventory
- * Version: 0.9.11
+ * Version: 0.10.0
  * Requires at least: 5.4
  * Tested up to: 7.2
  * Requires PHP: 7.2
@@ -51,7 +51,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 
     // Constants for plugin configuration
     // define("WOOCOMM_INVFOX_LOG_FILE", WP_CONTENT_DIR . '/cebelcabiz-debug.log');
-    define("WOOCOMM_INVFOX_VERSION", '0.9.11');
+    define("WOOCOMM_INVFOX_VERSION", '0.10.0');
     
     // Debug mode will be set based on settings
     $debug_enabled = false;
