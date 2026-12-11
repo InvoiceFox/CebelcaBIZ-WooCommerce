@@ -605,7 +605,9 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			}
 			
 			try {
-				$this->_make_document_in_invoicefox($order, "invoice_complete");
+				// Extract order ID since _make_document_in_invoicefox expects an ID, not an object
+				$order_id = ($order instanceof WC_Order) ? $order->get_id() : $order;
+				$this->_make_document_in_invoicefox($order_id, "invoice_complete");
 			} catch (Throwable $e) {
 				$this->add_admin_notice("NAPAKA: " . $e->getMessage());
 				woocomm_invfox__trace($e->getMessage(), "Error in process_custom_order_action_full_invoice");
@@ -800,7 +802,13 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
             
             $prevent_duplicate = ( isset($this->conf['prevent_duplicate']) && $this->conf['prevent_duplicate'] === 'yes' ) ? 1 : 0;
 
-			$order = new WC_Order( $order_id );
+			// wc_get_order() accepts an ID or an order object and returns false for invalid IDs.
+			// Reject anything that is not a real order (e.g. a shop_refund object).
+			$order = wc_get_order( $order_id );
+			if ( ! $order instanceof WC_Order ) {
+				woocomm_invfox__trace( "Invalid or non-order object passed to _make_document_in_invoicefox", "Error" );
+				return false;
+			}
 
 			if ( $order->get_total() < 0.001 ) {
 				return true;	
@@ -1513,6 +1521,13 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 		 */
 		function _attach_invoice_pdf_to_email( $attachments, $status, $order ) {
 			woocomm_invfox__trace("Processing email attachment for status: " . $status, "Email");
+
+			// The woocommerce_email_attachments filter can pass non-order objects
+			// (users, products) and refunds. Refunds are not WC_Order instances.
+			if ( ! $order instanceof WC_Order ) {
+				return $attachments;
+			}
+
             if ( isset( $status ) && in_array( $status, array( 'customer_on_hold_order' ) ) ) {
 				woocomm_invfox__trace("Processing on-hold order with setting: " . $this->conf['on_order_on_hold'], "Email");
 

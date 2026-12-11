@@ -221,7 +221,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                     } else {
                         echo '<p>' . __('Ni najdenih načinov plačila.', 'woocommerce-integration-demo') . '</p>';
                     }
-                } catch (Exception $e) {
+                } catch (Throwable $e) {
                     echo '<p>' . __('Napaka pri nalaganju načinov plačila: ', 'woocommerce-integration-demo') . esc_html($e->getMessage()) . '</p>';
                 }
             } else {
@@ -264,7 +264,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                     } else {
                         echo '<p>' . __('Ni najdenih načinov plačila v zadnjih naročilih.', 'woocommerce-integration-demo') . '</p>';
                     }
-                } catch (Exception $e) {
+                } catch (Throwable $e) {
                     echo '<p>' . __('Napaka pri nalaganju naročil: ', 'woocommerce-integration-demo') . esc_html($e->getMessage()) . '</p>';
                 }
             } else {
