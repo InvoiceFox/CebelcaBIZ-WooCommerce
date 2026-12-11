@@ -3,7 +3,13 @@
  * Plugin Name: Cebelca BIZ
  * Plugin URI:
  * Description: Connects WooCommerce to Cebelca.biz for invoicing and optionally inventory
- * Version: 0.9.11
+ * Version: 0.10.0
+ * Requires at least: 5.4
+ * Tested up to: 7.2
+ * Requires PHP: 7.2
+ * Requires Plugins: woocommerce
+ * WC requires at least: 3.9
+ * WC tested up to: 11.3.1
  * Author: JankoM
  * Author URI: https://github.com/refaktor/
  * Developer: Janko M.
@@ -14,6 +20,14 @@
  */
 
 // Status: Stable
+
+// Declare compatibility with HPOS (custom order tables) and Cart/Checkout blocks
+add_action( 'before_woocommerce_init', function () {
+	if ( class_exists( '\\Automattic\\WooCommerce\\Utilities\\FeaturesUtil' ) ) {
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', __FILE__, true );
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', __FILE__, true );
+	}
+} );
 
 if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 
@@ -37,7 +51,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 
     // Constants for plugin configuration
     // define("WOOCOMM_INVFOX_LOG_FILE", WP_CONTENT_DIR . '/cebelcabiz-debug.log');
-    define("WOOCOMM_INVFOX_VERSION", '0.9.11');
+    define("WOOCOMM_INVFOX_VERSION", '0.10.0');
     
     // Debug mode will be set based on settings
     $debug_enabled = false;
@@ -63,6 +77,12 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
             
             // Log only to the plugin's protected log file (do not mirror to global PHP error_log)
             if (defined('WOOCOMM_INVFOX_LOG_FILE')) {
+                $log_dir = dirname(WOOCOMM_INVFOX_LOG_FILE);
+                if (!is_dir($log_dir)) {
+                    wp_mkdir_p($log_dir); // the dir is otherwise only created on activation while debug was already on
+                    @file_put_contents($log_dir . '/index.php', "<?php // Silence is golden.\n");
+                    @file_put_contents($log_dir . '/.htaccess', "Require all denied\n");
+                }
                 $timestamp = date('[Y-m-d H:i:s]');
                 @file_put_contents(WOOCOMM_INVFOX_LOG_FILE, $timestamp . ' ' . $message . PHP_EOL, FILE_APPEND);
             } else {
@@ -99,8 +119,22 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 		 * @var array
 		 */
 		protected $defaults = [
+			'api_key' => '',
 			'api_domain' => 'www.cebelca.biz',
 			'app_name' => 'Cebelca BIZ',
+			'add_sku_to_line' => 'no',
+			'from_warehouse_id' => 0,
+			'debug_mode' => 'no',
+			'order_actions_enabled' => 'no',
+			'prevent_duplicate' => 'no',
+			'on_order_on_hold' => '',
+			'on_order_processing' => '',
+			'on_order_completed' => '',
+			'fiscal_mode' => 'no',
+			'fiscal_id_location' => '',
+			'fiscal_op_tax_id' => '',
+			'fiscal_op_name' => '',
+			'invoice_language' => 'auto',
 			'use_shop_id_for_docnum' => false,
 			'fiscal_test_mode' => false,
 			'vat_levels_list' => '0, 5, 9.5, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27',
@@ -571,7 +605,9 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			}
 			
 			try {
-				$this->_make_document_in_invoicefox($order, "invoice_complete");
+				// Extract order ID since _make_document_in_invoicefox expects an ID, not an object
+				$order_id = ($order instanceof WC_Order) ? $order->get_id() : $order;
+				$this->_make_document_in_invoicefox($order_id, "invoice_complete");
 			} catch (Throwable $e) {
 				$this->add_admin_notice("NAPAKA: " . $e->getMessage());
 				woocomm_invfox__trace($e->getMessage(), "Error in process_custom_order_action_full_invoice");
@@ -677,6 +713,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			foreach ( $order->get_items() as $item ) {
 				if ( 'line_item' == $item['type'] ) {
 					$product = $item->get_product(); // $order->get_product_from_item( $item );
+					if ( ! $product ) { continue; }
 					$items[] = array(
 						'code' => sanitize_text_field($product->get_sku()),
 						'qty'  => intval($item['qty'])
@@ -687,7 +724,13 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			$api = new InvfoxAPI( $this->conf['api_key'], $this->conf['api_domain'], false );
 			$api->setDebugHook( "woocomm_invfox__trace" );
 
-			$resp = $api->checkInvtItems( $items, $this->conf['from_warehouse_id'], $api->_toSIDate( date( 'd.m.Y' ) ) );
+			try {
+				$resp = $api->checkInvtItems( $items, $this->conf['from_warehouse_id'], $api->_toSIDate( date( 'd.m.Y' ) ) );
+			} catch ( Throwable $e ) {
+				$this->add_admin_notice( "NAPAKA: " . $e->getMessage() );
+				woocomm_invfox__trace( $e->getMessage(), "Error in process_custom_order_action_check_invt_items" );
+				return;
+			}
 			$msg  = "";
 
 			if ( $resp ) {
@@ -757,7 +800,15 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 
             $vatLevels = parseVatLevels($this->conf['vat_levels_list']);
             
-			$order = new WC_Order( $order_id );
+            $prevent_duplicate = ( isset($this->conf['prevent_duplicate']) && $this->conf['prevent_duplicate'] === 'yes' ) ? 1 : 0;
+
+			// wc_get_order() accepts an ID or an order object and returns false for invalid IDs.
+			// Reject anything that is not a real order (e.g. a shop_refund object).
+			$order = wc_get_order( $order_id );
+			if ( ! $order instanceof WC_Order ) {
+				woocomm_invfox__trace( "Invalid or non-order object passed to _make_document_in_invoicefox", "Error" );
+				return false;
+			}
 
 			if ( $order->get_total() < 0.001 ) {
 				return true;	
@@ -775,16 +826,12 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			woocomm_invfox__trace("Payment method title: " . $order->get_payment_method_title(), "Document");
 
 			$api = new InvfoxAPI( $this->conf['api_key'], $this->conf['api_domain'], true );
-            //			$api->setDebugHook( "woocomm_invfox__trace" );
+			$api->setDebugHook( "woocomm_invfox__trace" );
 
 			// Try WooCommerce order meta first (modern method, compatible with HPOS)
 			$vatNum = $order->get_meta( 'vat_number' );
 			if (!$vatNum) { $vatNum = $order->get_meta( 'VAT Number' ); }
 			if (!$vatNum) { $vatNum = $order->get_meta( '_vat_number' ); }
-			// Fallback to WordPress post meta (legacy method)
-			if (!$vatNum) { $vatNum = get_post_meta( $order->get_id(), 'vat_number', true ); }
-			if (!$vatNum) { $vatNum = get_post_meta( $order->get_id(), 'VAT Number', true ); }
-			if (!$vatNum) { $vatNum = get_post_meta( $order->get_id(), '_vat_number', true ); }
             
             // Sanitize VAT number
             if (!empty($vatNum)) {
@@ -895,6 +942,25 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 						$discount_percentage = round( 100 - ( $line_total_net / $line_subtotal_net ) * 100, 2 );
 					}
 					
+					$unit_precision = $this->conf['round_calculated_netprice_to'];
+					$price = round($price, $unit_precision);
+					if ($quantity > 0 && $line_total_net >= 0 && $line_total_net < $line_subtotal_net && $this->conf['document_to_make'] !== 'inventory') {
+						$decimals = wc_get_price_decimals();
+						$target = round((float) $line_total_net, $decimals);
+						$represented = round($price * $quantity * (1 - $discount_percentage / 100), $decimals);
+						if ($represented !== $target) {
+							// Only fold the coupon into the unit price if that preserves the order line total.
+							$net_unit = round($discounted_price, $unit_precision);
+							if (round($net_unit * $quantity, $decimals) === $target) {
+								$price = $net_unit;
+								$discount_percentage = 0;
+							} else {
+								$order->add_order_note(sprintf('Cebelca BIZ: Document not created. Discounted line %d cannot be represented at the configured unit-price precision.', $item->get_id()));
+								return false;
+							}
+						}
+					}
+
 					// Get unit of measurement from product (if available)
 					$mu_ = $product ? $product->get_meta( 'unit_of_measurement', true ) : '';
 					$mu = $mu_ ? $mu_ : "";
@@ -918,7 +984,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 						( $variation_str ? "\n" . $variation_str : "" ), // ( $this->conf['add_post_content_in_item_descr'] == "yes" ? "\n" . $product->get_content : "" ),q
 						'qty'      => $quantity,
 						'mu'       => $mu,
-						'price'    => round($price, $this->conf['round_calculated_netprice_to']), // Use snapshot price, not catalog price
+						'price'    => $price, // Rounded snapshot unit price
 						'vat'      => $vatLevel,
 						'discount' => $discount_percentage
 					);
@@ -1000,6 +1066,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'taxnum'          => '-',
 					'doctype'         => $this->conf['document_to_make'] == 'advance_draft' ? 1 : 0,
 					'id_document_ext' => $order->get_id(),
+					'prevent_duplicates' => $prevent_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_order_number() 
 					// , // uncomment these 3 lines if invoices are always already paid when created and you want payment method to display on PDF instead of date_to_pay
 					// 'payment_act'     => "1",
@@ -1008,6 +1075,9 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					// 'id_profile'      => "1"
 				), $body2 );
 
+				if ( $this->notify_duplicate( $order, $r2, 'Račun' ) ) {
+					return false;
+				}
 				if ( $r2->isOk() ) {
 					$invA = $r2->getData();
 					$docnum = $invA[0]['title'] ? $invA[0]['title'] : "OSNUTEK";
@@ -1024,12 +1094,16 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'taxnum'          => '-',
 					'doctype'         => 0,
 					'id_document_ext' => $order->get_id(),
+					'prevent_duplicates' => $prevent_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_order_number()
 					// , // uncomment these 3 lines if invoices are always already paid when created and you want payment method to display on PDF instead of date_to_pay
 					// 'payment_act'     => "1",
 					// 'payment'         => "paid"
 				), $body2 );
 
+				if ( $this->notify_duplicate( $order, $r2, 'Račun' ) ) {
+					return false;
+				}
 				$r3 = Array(Array( "new_title" => "OSNUTEK" ));
 				
 				if ( $r2->isOk() ) {
@@ -1047,7 +1121,6 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 						if ( $this->conf['fiscal_mode'] == "yes" &&
                              isPaymentAmongst($order->get_payment_method_title(), $this->conf['fiscalize_payment_methods'])) {                            
 							woocomm_invfox__trace("Using fiscal mode for invoice", "Document");
-							woocomm_invfox__trace("Configuration: " . print_r($this->conf, true), "Document");
 							if ( $this->conf['fiscal_id_location'] && 
                                  $this->conf['fiscal_op_tax_id'] && 
                                  $this->conf['fiscal_op_name']
@@ -1201,7 +1274,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
                               set_post_thumbnail( $order->id, $attach_id );
 							*/
 							
-							add_post_meta( $order->get_id(), 'invoicefox_attached_pdf', $filename );
+							$order->add_meta_data( 'invoicefox_attached_pdf', $filename );
 							$file_size = file_exists($filename) ? filesize($filename) : 0;
 							woocomm_invfox__trace("Invoice PDF downloaded successfully: " . $filename . " (" . $file_size . " bytes)", "PDF");
 						}
@@ -1211,7 +1284,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 						update_option( 'cebelcabiz_deferred_admin_notices', $notices );
 					}
 					$order->save();
-					$docnum = $r3[0]['new_title'] ? $r3[0]['new_title'] : "OSNUTEK";
+					$docnum = ( is_array( $r3 ) && ! empty( $r3[0]['new_title'] ) ) ? $r3[0]['new_title'] : "OSNUTEK";
 					$order->add_order_note( "Račun {$docnum} je bil ustvarjen na {$this->conf['app_name']}." );
 				}
 				
@@ -1225,10 +1298,14 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'id_partner' => $clientId,
 					'taxnum'     => '-',
 					'id_document_ext' => $order->get_id(),
+					'prevent_duplicates' => $prevent_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_order_number()
 
 				), $body2 );
 
+				if ( $this->notify_duplicate( $order, $r2, 'Predračun' ) ) {
+					return false;
+				}
 				if ( $r2->isOk() ) {
 
 					woocomm_invfox__trace("Uploading invoice PDF", "Document");
@@ -1247,7 +1324,7 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 						update_option( 'cebelcabiz_deferred_admin_notices', $notices );
 						woocomm_invfox__trace("Failed to download or validate proforma PDF", "PDF Error");
 					} else {
-						add_post_meta( $order->get_id(), 'invoicefox_attached_pdf', $filename );
+						$order->add_meta_data( 'invoicefox_attached_pdf', $filename );
 						woocomm_invfox__trace("Proforma PDF downloaded successfully and validated: " . $filename, "PDF");
 					}
 					$order->save();
@@ -1270,12 +1347,17 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 					'id_contact_from' => $this->conf['from_warehouse_id'],
 					'taxnum'          => '-',
 					'doctype'         => 1,
+					'id_document_ext' => $order->get_id(),
+					'prevent_duplicates' => $prevent_duplicate,
 					'pub_notes'       => $this->conf['order_num_label'] . ' #' . $order->get_id()
 				), $body2 );
 
+				if ( $this->notify_duplicate( $order, $r2, 'Skladiščni dokument' ) ) {
+					return false;
+				}
 				if ( $r2->isOk() ) {
 					$invA = $r2->getData();
-					$docnum = $invA[0]['title'] ? $invA[0]['title'] : "OSNUTEK";
+					$docnum = ! empty( $invA[0]['title'] ) ? $invA[0]['title'] : ( ! empty( $invA[0]['docnum'] ) ? $invA[0]['docnum'] : "OSNUTEK" );
 					$order->add_order_note( "Skladiščni dok. {$docnum} je bil ustvarjen na {$this->conf['app_name']}." );
 				}
 
@@ -1296,6 +1378,29 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			$notices = get_option('cebelcabiz_deferred_admin_notices', array());
 			$notices[] = $notice;
 			update_option('cebelcabiz_deferred_admin_notices', $notices);
+		}
+
+		/**
+		 * If the API rejected the create call as a duplicate, surface a clear message
+		 * and return true so the caller can stop. Otherwise return false.
+		 *
+		 * @param WC_Order $order Order object
+		 * @param mixed $res API response object
+		 * @param string $label Slovenian document label (e.g. 'Račun')
+		 * @return bool True when a duplicate was detected and reported
+		 */
+		private function notify_duplicate( $order, $res, $label ) {
+			if ( ! is_object( $res ) || ! method_exists( $res, 'getErr' ) ) {
+				return false;
+			}
+			$err = $res->getErr();
+			$msg = is_array( $err ) ? print_r( $err, true ) : (string) $err;
+			if ( strpos( $msg, 'DUPLICATE:' ) === false ) {
+				return false;
+			}
+			$this->add_admin_notice( "{$label} za naročilo #{$order->get_id()} že obstaja. Ni bil ustvarjen nov dokument." );
+			$order->add_order_note( "Cebelca BIZ: {$label} za to naročilo že obstaja." );
+			return true;
 		}
 
 		/**
@@ -1397,7 +1502,8 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 			}
 			
 			// Store the PDF path with the resource-specific meta key
-			update_post_meta( $order->get_id(), $meta_key, $file );
+			$order->update_meta_data( $meta_key, $file );
+			$order->save_meta_data();
 			woocomm_invfox__trace("Saved new PDF path to post meta with key: " . $meta_key, "PDF");
 			$file_size = file_exists($file) ? filesize($file) : 0;
 			woocomm_invfox__trace("PDF download completed (" . $file_size . " bytes)", "PDF");
@@ -1415,6 +1521,13 @@ if ( ! class_exists( 'WC_Cebelcabiz' ) ) {
 		 */
 		function _attach_invoice_pdf_to_email( $attachments, $status, $order ) {
 			woocomm_invfox__trace("Processing email attachment for status: " . $status, "Email");
+
+			// The woocommerce_email_attachments filter can pass non-order objects
+			// (users, products) and refunds. Refunds are not WC_Order instances.
+			if ( ! $order instanceof WC_Order ) {
+				return $attachments;
+			}
+
             if ( isset( $status ) && in_array( $status, array( 'customer_on_hold_order' ) ) ) {
 				woocomm_invfox__trace("Processing on-hold order with setting: " . $this->conf['on_order_on_hold'], "Email");
 
@@ -1608,7 +1721,7 @@ function parseVatLevels($string) {
     
     try {
         // Split the string into an array of strings using str_getcsv()
-        $array = str_getcsv($string);
+        $array = str_getcsv($string, ',', '"', '\\');
         
         // Convert each string to a float and filter out invalid values
         $doubles = array();
@@ -1734,8 +1847,8 @@ function isPaymentAmongst($po, $options) {
                 continue;
             }
             
-            // Check for exact match or substring match
-            if ($option === $po || strpos($po, $option) !== false) {
+            // Match the whole payment title: "Card" must not match "Gift Card".
+            if ($option === $po) {
                 return true;
             }
         }

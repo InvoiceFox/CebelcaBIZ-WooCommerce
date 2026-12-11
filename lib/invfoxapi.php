@@ -274,12 +274,12 @@ class InvfoxAPI {
 
       if ($response === false) {
         $error = curl_error($ch);
-        curl_close($ch);
+        if (PHP_VERSION_ID < 80000) { curl_close($ch); } // no-op since PHP 8.0, deprecated in 8.5
         woocomm_invfox__trace("Error downloading PDF: $error", "ERROR");
         return false;
       }
 
-      curl_close($ch);
+      if (PHP_VERSION_ID < 80000) { curl_close($ch); } // no-op since PHP 8.0, deprecated in 8.5
 
       $responseLength = strlen($response);
       woocomm_invfox__trace("PDF response meta (cURL): HTTP {$httpCode}, Content-Type '{$contentType}', Bytes {$responseLength}", "PDF RESPONSE");
@@ -332,7 +332,7 @@ class InvfoxAPI {
       woocomm_invfox__trace("PDF saved successfully to {$file} ({$savedSize} bytes)", "PDF RESPONSE");
       return $file;
     } else {
-      // Fallback to file_get_contents
+      // Fallback to the HTTP stream wrapper (fopen + stream_get_contents)
       $opts = array(
         'http' => array(
           'method' => "GET",
@@ -348,12 +348,24 @@ class InvfoxAPI {
 
       woocomm_invfox__trace("Downloading PDF from: $url", "DOWNLOADING PDF");
 
-      $data = @file_get_contents($url, false, $context);
+      $fp = @fopen($url, 'r', false, $context);
+      if ($fp === false) {
+        $lastError = error_get_last();
+        $errorMessage = isset($lastError['message']) ? $lastError['message'] : 'Unknown error';
+        woocomm_invfox__trace("Error downloading PDF (stream): {$errorMessage}", "ERROR");
+        return false;
+      }
+
+      $data = stream_get_contents($fp);
+      $meta = stream_get_meta_data($fp);
+      fclose($fp);
 
       $httpCode = 0;
       $contentType = '';
-      if (isset($http_response_header) && is_array($http_response_header)) {
-        foreach ($http_response_header as $headerLine) {
+      // Read response headers from stream metadata; reliable on PHP 7.2 through 8.6
+      // without the magic $http_response_header variable (deprecated in PHP 8.5).
+      if (isset($meta['wrapper_data']) && is_array($meta['wrapper_data'])) {
+        foreach ($meta['wrapper_data'] as $headerLine) {
           if (preg_match('/^HTTP\/\S+\s+(\d{3})/i', $headerLine, $matches)) {
             $httpCode = (int) $matches[1];
           } elseif (stripos($headerLine, 'Content-Type:') === 0) {

@@ -31,6 +31,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
         public $debug;
         public $debug_mode;
         public $order_actions_enabled;
+        public $prevent_duplicate;
         public $on_order_on_hold;
         public $on_order_processing;
         public $on_order_completed;
@@ -75,6 +76,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
             $this->debug_mode       = $this->get_option( 'debug_mode', 'no' );
             // new options below -- TODO ... can we group them together in interface to make it more clear?
             $this->order_actions_enabled = $this->get_option( 'order_actions_enabled' );
+            $this->prevent_duplicate = $this->get_option( 'prevent_duplicate', 'no' );
             $this->on_order_on_hold = $this->get_option( 'on_order_on_hold' );
             $this->on_order_processing = $this->get_option( 'on_order_processing' );
             $this->on_order_completed = $this->get_option( 'on_order_completed' );
@@ -219,7 +221,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                     } else {
                         echo '<p>' . __('Ni najdenih načinov plačila.', 'woocommerce-integration-demo') . '</p>';
                     }
-                } catch (Exception $e) {
+                } catch (Throwable $e) {
                     echo '<p>' . __('Napaka pri nalaganju načinov plačila: ', 'woocommerce-integration-demo') . esc_html($e->getMessage()) . '</p>';
                 }
             } else {
@@ -262,7 +264,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                     } else {
                         echo '<p>' . __('Ni najdenih načinov plačila v zadnjih naročilih.', 'woocommerce-integration-demo') . '</p>';
                     }
-                } catch (Exception $e) {
+                } catch (Throwable $e) {
                     echo '<p>' . __('Napaka pri nalaganju naročil: ', 'woocommerce-integration-demo') . esc_html($e->getMessage()) . '</p>';
                 }
             } else {
@@ -349,7 +351,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                 'on_order_on_hold' => array(
                     'title'         => __( 'Akcija ob spremembi na "Zadržano"', 'woocommerce-integration-demo' ),
                     'type'          => 'select',
-                    'class'         => array( 'wps-drop' ),
+                    'class'         => 'wps-drop',
                     'label'         => __( 'Delivery options' ),
                     'options'       => array(
                         'blank'=> __( 'Brez akcije', 'wps' ),
@@ -362,7 +364,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                 'on_order_processing' => array(
                     'title'         => __( 'Akcija ob spremembi na "V&nbsp;obdelavi"', 'woocommerce-integration-demo' ),
                     'type'          => 'select',
-                    'class'         => array( 'wps-drop' ),
+                    'class'         => 'wps-drop',
                     'label'         => __( 'Delivery options' ),
                     'options'       => array(
                         'blank'=> __( 'Brez akcije', 'wps' ),
@@ -375,7 +377,7 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                 'on_order_completed' => array(
                     'title'         => __( 'Akcija ob spremembi na "Zaključeno"', 'woocommerce-integration-demo' ),
                     'type'          => 'select',
-                    'class'         => array( 'wps-drop' ),
+                    'class'         => 'wps-drop',
                     'label'         => __( 'Delivery options' ),
                     'options'       => array(
                         'blank'=> __( 'Brez akcije', 'wps' ),
@@ -396,6 +398,14 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                     'label'             => __( 'Omogoči Akcije pri naročilu - to je stari način uporabe, predlagano je da ne obkljukate.', 'woocommerce-integration-demo' ),
                     'default'           => '',
                 ),
+
+                'prevent_duplicate' => array(
+                    'title'             => __( 'Prepreči podvojene račune', 'woocommerce-integration-demo' ),
+                    'type'              => 'checkbox',
+                    'label'             => __( 'Prepreči podvojene račune iz enega naročila', 'woocommerce-integration-demo' ),
+                    'description'       => __( 'Ko je vklopljeno, pošlje identifikator naročila strežniku Čebelca, ki zavrne ustvarjanje, če dokument za to naročilo že obstaja.', 'woocommerce-integration-demo' ),
+                    'default'           => 'no',
+                ),
                               
 
                 // Tab 5: Fiscal Settings
@@ -413,6 +423,19 @@ if ( ! class_exists( 'WC_Integration_Cebelcabiz' ) && class_exists( 'WC_Integrat
                     'desc_tip'          => true,
                     'default'           => '',
                 ),
+
+                // TODO: 'fiscal_test_mode' field intentionally left out until the
+                // Cebelca test-mode semantics are confirmed. The option is still read
+                // by cebelcabiz.php if set manually.
+                /*
+                'fiscal_test_mode' => array(
+                    'title'             => __( 'Testni način davčnega potrjevanja', 'woocommerce-integration-demo' ),
+                    'type'              => 'checkbox',
+                    'label'             => __( 'Aktiviraj testni način (test_mode=1)', 'woocommerce-integration-demo' ),
+                    'description'       => __( 'Uporabi za testiranje davčnega potrjevanja, ne za produkcijo.', 'woocommerce-integration-demo' ),
+                    'default'           => '',
+                ),
+                */
           
                 'fiscalize_payment_methods' => array(
                     'title'             => __( 'Načini plačila kjer dav. potrdi', 'woocommerce-integration-demo' ),
